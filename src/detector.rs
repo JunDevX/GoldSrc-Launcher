@@ -1,6 +1,4 @@
-use crate::model::{
-    canonical_weapon, Filters, KillEvent,
-};
+use crate::model::{canonical_weapon, Filters, KillEvent};
 use image::RgbaImage;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -26,13 +24,8 @@ pub fn parse_cs16_kill_line(line: &str) -> Option<KillEvent> {
     if killer_raw.is_empty() || victim_raw.is_empty() {
         return None;
     }
-    let clean_name = |raw: &str| -> String {
-        raw.split('<')
-            .next()
-            .unwrap_or(raw)
-            .trim()
-            .to_string()
-    };
+    let clean_name =
+        |raw: &str| -> String { raw.split('<').next().unwrap_or(raw).trim().to_string() };
     let headshot = line.contains("(headshot)");
     let weapon = canonical_weapon(weapon_raw).to_string();
 
@@ -96,7 +89,10 @@ impl GsiTracker {
 
         let state = payload.pointer("/player/state")?;
         let kills = state.get("round_kills").and_then(|v| v.as_u64());
-        let hs = state.get("round_killhs").and_then(|v| v.as_u64()).unwrap_or(0);
+        let hs = state
+            .get("round_killhs")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
 
         let kills = kills?;
         let prev_kills = self.prev_kills.replace(kills);
@@ -304,7 +300,10 @@ mod tests {
 
     #[test]
     fn ignores_non_kill_lines() {
-        assert!(parse_cs16_kill_line(r#"L 12/29/2026 - 23:59:59: "Player<1><STEAM><CT>" say "hi""#).is_none());
+        assert!(parse_cs16_kill_line(
+            r#"L 12/29/2026 - 23:59:59: "Player<1><STEAM><CT>" say "hi""#
+        )
+        .is_none());
     }
 
     #[test]

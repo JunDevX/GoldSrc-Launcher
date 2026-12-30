@@ -120,7 +120,14 @@ pub fn load_webhooks(cfg: &Config) -> Vec<String> {
 }
 
 pub fn mask_webhook(url: &str) -> String {
-    let tail: String = url.chars().rev().take(6).collect::<String>().chars().rev().collect();
+    let tail: String = url
+        .chars()
+        .rev()
+        .take(6)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
     format!("…{}", tail)
 }
 

@@ -3,7 +3,7 @@ use image::RgbaImage;
 use std::mem::size_of;
 use std::ptr;
 use winapi::shared::minwindef::{BOOL, DWORD, LPARAM, TRUE, UINT};
-use winapi::shared::windef::{HGDIOBJ, HBITMAP, HDC, HWND, POINT, RECT};
+use winapi::shared::windef::{HBITMAP, HDC, HGDIOBJ, HWND, POINT, RECT};
 use winapi::um::handleapi::{CloseHandle, INVALID_HANDLE_VALUE};
 use winapi::um::tlhelp32::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -124,10 +124,7 @@ fn find_window_for_process(pid: u32, exe: &str) -> Option<WindowInfo> {
             best_hwnd: ptr::null_mut(),
             best_area: 0,
         };
-        EnumWindows(
-            Some(enum_windows_proc),
-            &mut ctx as *mut EnumCtx as LPARAM,
-        );
+        EnumWindows(Some(enum_windows_proc), &mut ctx as *mut EnumCtx as LPARAM);
         if ctx.best_hwnd.is_null() {
             return None;
         }

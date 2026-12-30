@@ -66,7 +66,10 @@ impl GameKind {
             Some(GameKind::Cs2)
         } else if lower.ends_with("csgo.exe") {
             Some(GameKind::CsGo)
-        } else if lower.ends_with("hl.exe") || lower.ends_with("cstrrike.exe") || lower.ends_with("cstrike.exe") {
+        } else if lower.ends_with("hl.exe")
+            || lower.ends_with("cstrrike.exe")
+            || lower.ends_with("cstrike.exe")
+        {
             Some(GameKind::Cs16)
         } else {
             None
