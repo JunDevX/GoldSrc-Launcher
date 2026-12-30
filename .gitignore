@@ -1,0 +1,6 @@
+/target
+/webhook.txt
+/webhook.local.txt
+*.tmp
+.DS_Store
+Thumbs.db
