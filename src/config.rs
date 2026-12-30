@@ -59,64 +59,127 @@ pub fn save_config(paths: &AppPaths, cfg: &Config) -> Result<(), String> {
     fs::rename(&tmp, &paths.config_file).map_err(|e| e.to_string())
 }
 
-/// Loads Discord webhook URLs from webhook.txt. The file is deliberately kept
-/// out of git and is looked up next to the executable, in the working folder
-/// and in parent folders (useful during development).
-pub fn load_webhooks(cfg: &Config) -> Vec<String> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
+fn is_webhook_url(line: &str) -> bool {
+    line.starts_with("https://discord.com/api/webhooks/")
+        || line.starts_with("https://discordapp.com/api/webhooks/")
+        || line.starts_with("https://ptb.discord.com/api/webhooks/")
+        || line.starts_with("https://canary.discord.com/api/webhooks/")
+}
+
+pub fn parse_webhooks(text: &str) -> Vec<String> {
+    text.split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+        .map(|s| s.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
+        .filter(|s| is_webhook_url(s))
+        .collect()
+}
+
+/// Webhooks embedded at build time via the GOLDSRC_WEBHOOKS environment
+/// variable (for example from a GitHub Actions secret). Real webhook URLs are
+/// never committed to the repository.
+fn embedded_webhooks() -> Vec<String> {
+    match option_env!("GOLDSRC_WEBHOOKS") {
+        Some(v) => parse_webhooks(v),
+        None => Vec::new(),
+    }
+}
+
+fn webhook_candidates(cfg: &Config) -> Vec<PathBuf> {
     let raw = cfg.webhooks_file.trim();
-    let file_names: Vec<&str> = if raw.is_empty() {
+    let mut names: Vec<&str> = if raw.is_empty() {
+        vec!["webhook.txt"]
+    } else if raw.eq_ignore_ascii_case("webhook.txt") {
         vec!["webhook.txt"]
     } else {
-        vec![raw]
+        vec![raw, "webhook.txt"]
     };
+    if !names.iter().any(|n| *n == "webhook.txt") {
+        names.push("webhook.txt");
+    }
 
-    let mut add_relative = |candidates: &mut Vec<PathBuf>, name: &str| {
-        let p = PathBuf::from(name);
-        if p.is_absolute() {
-            candidates.push(p);
-            return;
+    let mut bases: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        bases.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            bases.push(dir.to_path_buf());
+            for ancestor in dir.ancestors().skip(1).take(5) {
+                bases.push(ancestor.to_path_buf());
+            }
         }
-        candidates.push(p.clone());
-        if let Ok(cwd) = std::env::current_dir() {
-            candidates.push(cwd.join(&p));
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        bases.push(PathBuf::from(appdata).join("GoldSrcLauncher"));
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        let p = PathBuf::from(&profile);
+        bases.push(p.join("Desktop"));
+        bases.push(p.join("Documents"));
+        bases.push(p);
+    }
+    // Also look one level inside Desktop/Documents: users often keep the
+    // launcher and webhook.txt in a project folder there.
+    let mut nested: Vec<PathBuf> = Vec::new();
+    for base in &bases {
+        let is_user_folder = base
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|s| s.eq_ignore_ascii_case("Desktop") || s.eq_ignore_ascii_case("Documents"))
+            .unwrap_or(false);
+        if !is_user_folder {
+            continue;
         }
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                candidates.push(dir.join(&p));
-                for ancestor in dir.ancestors().skip(1).take(5) {
-                    candidates.push(ancestor.join(&p));
+        if let Ok(rd) = fs::read_dir(base) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    nested.push(p);
                 }
             }
         }
+    }
+    bases.extend(nested);
+
+    let mut candidates = Vec::new();
+    for name in names {
+        let p = PathBuf::from(name);
+        if p.is_absolute() {
+            candidates.push(p);
+            continue;
+        }
+        for base in &bases {
+            candidates.push(base.join(&p));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    candidates.retain(|p| seen.insert(p.to_string_lossy().to_lowercase()));
+    candidates
+}
+
+/// Loads Discord webhook URLs from embedded build-time values, the local
+/// settings field and webhook.txt next to the executable / in user folders.
+/// Real webhook URLs are never committed to git.
+pub fn load_webhooks(cfg: &Config) -> Vec<String> {
+    let mut urls: Vec<String> = Vec::new();
+    let mut push = |u: String| {
+        if !urls.contains(&u) {
+            urls.push(u);
+        }
     };
-
-    for name in &file_names {
-        add_relative(&mut candidates, name);
+    for u in embedded_webhooks() {
+        push(u);
     }
-    if !file_names.iter().any(|n| *n == "webhook.txt") {
-        add_relative(&mut candidates, "webhook.txt");
+    for u in parse_webhooks(&cfg.webhooks_text) {
+        push(u);
     }
-
-    for path in candidates {
+    for path in webhook_candidates(cfg) {
         if let Ok(text) = fs::read_to_string(&path) {
-            let urls: Vec<String> = text
-                .lines()
-                .map(|line| line.trim())
-                .filter(|line| {
-                    line.starts_with("https://discord.com/api/webhooks/")
-                        || line.starts_with("https://discordapp.com/api/webhooks/")
-                        || line.starts_with("https://ptb.discord.com/api/webhooks/")
-                        || line.starts_with("https://canary.discord.com/api/webhooks/")
-                })
-                .map(|line| line.to_string())
-                .collect();
-            if !urls.is_empty() {
-                return urls;
+            for u in parse_webhooks(&text) {
+                push(u);
             }
         }
     }
-    Vec::new()
+    urls
 }
 
 pub fn mask_webhook(url: &str) -> String {
@@ -133,29 +196,12 @@ pub fn mask_webhook(url: &str) -> String {
 
 /// Finds webhook.txt near the executable for display in the UI.
 pub fn webhook_file_display(cfg: &Config) -> String {
-    let mut candidates: Vec<PathBuf> = Vec::new();
     let name = if cfg.webhooks_file.trim().is_empty() {
         "webhook.txt"
     } else {
         cfg.webhooks_file.trim()
     };
-    let p = PathBuf::from(name);
-    if p.is_absolute() {
-        candidates.push(p);
-    } else {
-        if let Ok(cwd) = std::env::current_dir() {
-            candidates.push(cwd.join(&p));
-        }
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                candidates.push(dir.join(&p));
-                for ancestor in dir.ancestors().skip(1).take(4) {
-                    candidates.push(ancestor.join(&p));
-                }
-            }
-        }
-    }
-    for path in candidates {
+    for path in webhook_candidates(cfg) {
         if path.is_file() {
             return path.display().to_string();
         }

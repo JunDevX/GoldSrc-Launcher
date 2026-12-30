@@ -30,9 +30,13 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Build release
+        env:
+          GOLDSRC_WEBHOOKS: ${{ secrets.GOLDSRC_WEBHOOKS }}
         run: cargo build --release
 
       - name: Run tests
+        env:
+          GOLDSRC_WEBHOOKS: ${{ secrets.GOLDSRC_WEBHOOKS }}
         run: cargo test --release -- --test-threads=1
 
       - name: Upload build artifact
