@@ -196,10 +196,11 @@ fn active_weapon(payload: &Value) -> Option<String> {
     fallback
 }
 
-/// Watches the killfeed region of the game screen. A new kill row adds bright
-/// pixels, so we only count positive brightness changes and require a cooldown.
+/// Watches the killfeed region of the game screen. A new kill row adds many
+/// bright pixels (icons + text), so we count pixels that got noticeably
+/// brighter compared to the previous frame and require a cooldown.
 pub struct ScreenWatcher {
-    prev: Option<Vec<f32>>,
+    prev: Option<(u32, u32, Vec<u8>)>,
     last_trigger: Option<Instant>,
 }
 
@@ -216,20 +217,31 @@ impl ScreenWatcher {
     }
 
     pub fn observe(&mut self, image: &RgbaImage, filters: &Filters, now: Instant) -> bool {
-        let cur = downsample(image, 48, 20);
-        let prev = match self.prev.replace(cur.clone()) {
-            Some(p) => p,
-            None => return false,
-        };
+        let (w, h) = image.dimensions();
+        if w == 0 || h == 0 {
+            return false;
+        }
+        let cur = luma_vec(image);
         let mut changed = 0u32;
-        for (c, p) in cur.iter().zip(prev.iter()) {
-            if c - p > 18.0 {
-                changed += 1;
+        let mut same_size = false;
+        if let Some((pw, ph, prev)) = &self.prev {
+            if *pw == w && *ph == h {
+                same_size = true;
+                for (c, p) in cur.iter().zip(prev.iter()) {
+                    if *c >= 150 && *c > *p && (*c as i16 - *p as i16) >= 26 {
+                        changed += 1;
+                    }
+                }
             }
         }
-        let ratio = changed as f32 / cur.len().max(1) as f32;
+        self.prev = Some((w, h, cur));
+        if !same_size {
+            return false;
+        }
+        let total = (w as usize * h as usize).max(1) as f32;
+        let ratio = changed as f32 / total;
         let sens = filters.sensitivity.clamp(0.1, 1.0);
-        let threshold = 0.035 + (1.0 - sens) * 0.075;
+        let threshold = 0.003 + (1.0 - sens) * 0.009;
         if ratio < threshold {
             return false;
         }
@@ -253,33 +265,10 @@ impl Default for ScreenWatcher {
     }
 }
 
-fn downsample(img: &RgbaImage, gw: u32, gh: u32) -> Vec<f32> {
-    let (w, h) = img.dimensions();
-    let cells = (gw * gh) as usize;
-    if w == 0 || h == 0 {
-        return vec![0.0; cells];
-    }
-    let mut out = Vec::with_capacity(cells);
-    for gy in 0..gh {
-        let y0 = gy * h / gh;
-        let y1 = ((gy + 1) * h / gh).max(y0 + 1).min(h);
-        for gx in 0..gw {
-            let x0 = gx * w / gw;
-            let x1 = ((gx + 1) * w / gw).max(x0 + 1).min(w);
-            let mut sum = 0.0f32;
-            let mut count = 0u32;
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    let p = img.get_pixel(x, y);
-                    let luma = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
-                    sum += luma;
-                    count += 1;
-                }
-            }
-            out.push(if count > 0 { sum / count as f32 } else { 0.0 });
-        }
-    }
-    out
+fn luma_vec(img: &RgbaImage) -> Vec<u8> {
+    img.pixels()
+        .map(|p| (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) as u8)
+        .collect()
 }
 
 #[cfg(test)]
@@ -304,6 +293,44 @@ mod tests {
             r#"L 12/29/2026 - 23:59:59: "Player<1><STEAM><CT>" say "hi""#
         )
         .is_none());
+    }
+
+    #[test]
+    fn screen_watcher_detects_new_bright_row() {
+        use image::{Rgba, RgbaImage};
+        let mut watcher = ScreenWatcher::new();
+        let filters = Filters::default();
+        let mut img = RgbaImage::from_pixel(200, 100, Rgba([30, 30, 30, 255]));
+        let t0 = Instant::now();
+        assert!(!watcher.observe(&img, &filters, t0));
+        for y in 10..20 {
+            for x in 10..100 {
+                img.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        assert!(watcher.observe(&img, &filters, t0 + Duration::from_millis(200)));
+        assert!(!watcher.observe(&img, &filters, t0 + Duration::from_millis(2000)));
+    }
+
+    #[test]
+    fn screen_watcher_ignores_fade_out() {
+        use image::{Rgba, RgbaImage};
+        let mut watcher = ScreenWatcher::new();
+        let filters = Filters::default();
+        let mut img = RgbaImage::from_pixel(200, 100, Rgba([30, 30, 30, 255]));
+        for y in 10..20 {
+            for x in 10..100 {
+                img.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        let t0 = Instant::now();
+        assert!(!watcher.observe(&img, &filters, t0));
+        for y in 10..20 {
+            for x in 10..100 {
+                img.put_pixel(x, y, Rgba([30, 30, 30, 255]));
+            }
+        }
+        assert!(!watcher.observe(&img, &filters, t0 + Duration::from_millis(200)));
     }
 
     #[test]

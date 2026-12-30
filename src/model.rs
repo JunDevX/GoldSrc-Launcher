@@ -45,7 +45,7 @@ impl GameKind {
 
     pub fn exe_names(self) -> &'static [&'static str] {
         match self {
-            GameKind::Cs16 => &["hl.exe", "cstrike.exe"],
+            GameKind::Cs16 => &["cs.exe", "hl.exe", "cstrike.exe", "cs16.exe"],
             GameKind::CsGo => &["csgo.exe"],
             GameKind::Cs2 => &["cs2.exe"],
         }
@@ -66,7 +66,11 @@ impl GameKind {
             Some(GameKind::Cs2)
         } else if lower.ends_with("csgo.exe") {
             Some(GameKind::CsGo)
-        } else if lower.ends_with("hl.exe") || lower.ends_with("cstrike.exe") {
+        } else if lower.ends_with("hl.exe")
+            || lower.ends_with("cstrike.exe")
+            || lower.ends_with("cs.exe")
+            || lower.ends_with("cs16.exe")
+        {
             Some(GameKind::Cs16)
         } else {
             None
@@ -425,6 +429,9 @@ pub struct Config {
     pub beta_seen: bool,
     pub screenshot_dir: String,
     pub webhooks_file: String,
+    /// Webhook URLs pasted into the app. Stored locally in %APPDATA%.
+    pub webhooks_text: String,
+    pub minimize_on_start: bool,
     pub gsi_enabled: bool,
     pub log_watch_enabled: bool,
     pub filters: Filters,
@@ -439,6 +446,8 @@ impl Default for Config {
             beta_seen: false,
             screenshot_dir: String::new(),
             webhooks_file: "webhook.txt".to_string(),
+            webhooks_text: String::new(),
+            minimize_on_start: true,
             gsi_enabled: true,
             log_watch_enabled: true,
             filters: Filters::default(),
@@ -565,6 +574,18 @@ pub enum UiEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_cs16_cs_exe() {
+        assert_eq!(
+            GameKind::detect_from_exe("C:\\Games\\Counter-Strike 1.6\\cs.exe"),
+            Some(GameKind::Cs16)
+        );
+        assert_eq!(
+            GameKind::detect_from_exe("C:\\Games\\CS2\\cs2.exe"),
+            Some(GameKind::Cs2)
+        );
+    }
 
     #[test]
     fn weapon_aliases_are_canonical() {

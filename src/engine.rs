@@ -133,7 +133,14 @@ fn run_session(
             .parent()
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
-        if let Err(e) = Command::new(&path).current_dir(&dir).spawn() {
+        let mut cmd = Command::new(&path);
+        cmd.current_dir(&dir);
+        if game == GameKind::Cs16 {
+            // Enable the GoldSrc server log so headshot/weapon details can be
+            // read from cstrike/logs when playing a local/listen server.
+            cmd.args(["+log", "on", "+mp_logfile", "1"]);
+        }
+        if let Err(e) = cmd.spawn() {
             toast(
                 &tx,
                 &ctx,
@@ -323,6 +330,10 @@ fn run_session(
                     }
                 }
             }
+        } else {
+            // Do not compare frames across the suppression window: that would
+            // look like a large sudden change and create a duplicate capture.
+            screen.reset();
         }
 
         let desired = if cfg.game == GameKind::Cs16 {
