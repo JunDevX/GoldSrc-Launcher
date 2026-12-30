@@ -207,7 +207,7 @@ pub fn draw_button(
     } else {
         match kind {
             BtnKind::Primary | BtnKind::SmallPrimary => (
-                lc(PRIMARY, Color32::from_rgb(255, 222, 229), t),
+                lc(PRIMARY, Color32::from_rgb(255, 204, 135), t),
                 ON_PRIMARY,
                 PRIMARY,
             ),
@@ -239,7 +239,7 @@ pub fn draw_button(
         p.rect_filled(
             rect.expand(4.0 + 2.0 * t),
             rounding,
-            Color32::from_rgba_unmultiplied(255, 179, 193, if resp.hovered() { 34 } else { 16 }),
+            Color32::from_rgba_unmultiplied(255, 180, 84, if resp.hovered() { 34 } else { 16 }),
         );
     }
     p.rect_filled(rect, rounding, bg);

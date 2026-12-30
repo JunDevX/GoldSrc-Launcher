@@ -2,7 +2,7 @@ use super::theme::*;
 use super::widgets::*;
 use super::Action;
 use crate::config::{self, AppPaths};
-use crate::model::{Config, GameKind, KILL_FLAGS, WEAPONS};
+use crate::model::{is_flag_supported, Config, GameKind, KILL_FLAGS, WEAPONS};
 use egui::{Align2, Color32, Context, FontId, Rect, Rounding, Stroke, Ui};
 
 pub fn draw_settings_ui(
@@ -38,7 +38,11 @@ pub fn draw_settings_ui(
 
                         draw_inject_card(ui, cfg, actions);
 
-                        let rows = (KILL_FLAGS.len() + 1) / 2;
+                        let shown = KILL_FLAGS
+                            .iter()
+                            .filter(|(k, _)| is_flag_supported(cfg.game, k))
+                            .count();
+                        let rows = (shown + 1) / 2;
                         let flags_h = 86.0 + rows as f32 * 44.0 + 10.0;
                         draw_flags_card(ui, cfg, flags_h);
 
@@ -121,7 +125,7 @@ fn draw_inject_card(ui: &mut Ui, cfg: &mut Config, actions: &mut Vec<Action>) {
             ui,
             rect,
             "Инжект и игра",
-            "Выберите игру и путь к исполняемому файлу. Версия 0.1 — beta.",
+            "Выберите игру и путь к исполняемому файлу. Версия 0.2.",
         );
         let inner_x = rect.left() + 24.0;
         let inner_w = rect.width() - 48.0;
@@ -158,14 +162,14 @@ fn draw_inject_card(ui: &mut Ui, cfg: &mut Config, actions: &mut Vec<Action>) {
             p.text(
                 egui::pos2(inner_x, rect.top() + 138.0),
                 Align2::LEFT_CENTER,
-                "ПУТЬ К ИГРЕ (.EXE)",
+                "Путь к игре (.exe)",
                 FontId::proportional(10.5),
                 MUTED_2,
             );
             p.text(
                 egui::pos2(inner_x, rect.top() + 212.0),
                 Align2::LEFT_CENTER,
-                "ВАШ НИК (ДЛЯ CS 1.6, НЕОБЯЗАТЕЛЬНО)",
+                "Ваш ник (для CS 1.6 обязательно, точно как в игре)",
                 FontId::proportional(10.5),
                 MUTED_2,
             );
@@ -247,7 +251,7 @@ fn draw_inject_card(ui: &mut Ui, cfg: &mut Config, actions: &mut Vec<Action>) {
             p.with_clip_rect(clip).text(
                 egui::pos2(clip.left(), rect.top() + 397.0),
                 Align2::LEFT_CENTER,
-                "GSI ставит конфиг в папку cfg игры; лог CS 1.6 читается из cstrike/logs.",
+                "GSI ставит конфиг в папку cfg игры; CS 1.6 читается из qconsole.log (-condebug).",
                 FontId::proportional(11.0),
                 MUTED_2,
             );
@@ -260,14 +264,18 @@ fn draw_flags_card(ui: &mut Ui, cfg: &mut Config, height: f32) {
         header(
             ui,
             rect,
-            "Скринфид · условия срабатывания",
-            "Отметьте, при каких убийствах делать скриншот. «Любое убийство» перекрывает остальные условия.",
+            "Когда делать скриншот",
+            "«Любое убийство» перекрывает остальные. Показано только то, что сообщает выбранная игра.",
         );
         let inner_x = rect.left() + 24.0;
         let inner_w = rect.width() - 48.0;
         let gap = 12.0;
         let cell_w = (inner_w - gap) / 2.0;
-        for (idx, (key, label)) in KILL_FLAGS.iter().enumerate() {
+        let game = cfg.game;
+        let shown = KILL_FLAGS
+            .iter()
+            .filter(|(k, _)| is_flag_supported(game, k));
+        for (idx, (key, label)) in shown.enumerate() {
             let row = idx / 2;
             let col = idx % 2;
             let cell = Rect::from_min_size(
@@ -322,7 +330,7 @@ fn draw_weapons_card(ui: &mut Ui, cfg: &mut Config, height: f32) {
 }
 
 fn draw_capture_card(ui: &mut Ui, cfg: &mut Config) {
-    card(ui, 312.0, |ui, rect| {
+    card(ui, 366.0, |ui, rect| {
         header(
             ui,
             rect,
@@ -435,16 +443,28 @@ fn draw_capture_card(ui: &mut Ui, cfg: &mut Config) {
             0,
         );
 
+        let screen_rect = Rect::from_min_size(
+            egui::pos2(inner_x, y0 + 4.0 * row_step),
+            egui::vec2(inner_w, 40.0),
+        );
+        option_row(
+            ui,
+            screen_rect,
+            "screen_detect",
+            "Экранный детектор (экспериментально, возможны лишние снимки)",
+            &mut cfg.filters.screen_detect,
+        );
+
         {
             let p = ui.painter();
             let clip = Rect::from_min_max(
                 egui::pos2(inner_x + cell_w + gap, y0 + 3.0 * row_step + 4.0),
-                egui::pos2(rect.right() - 24.0, rect.bottom() - 10.0),
+                egui::pos2(rect.right() - 24.0, y0 + 4.0 * row_step - 4.0),
             );
             p.with_clip_rect(clip).text(
                 egui::pos2(clip.left(), clip.center().y),
                 Align2::LEFT_CENTER,
-                "CS 1.6: лог даёт хедшот и оружие; CS2/CS:GO: GSI даёт тип убийства.",
+                "Слайдеры области и чувствительности: только для детектора.",
                 FontId::proportional(11.0),
                 MUTED_2,
             );

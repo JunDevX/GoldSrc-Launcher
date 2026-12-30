@@ -24,40 +24,90 @@ pub fn parse_cs16_kill_line(line: &str) -> Option<KillEvent> {
     if killer_raw.is_empty() || victim_raw.is_empty() {
         return None;
     }
-    let clean_name =
-        |raw: &str| -> String { raw.split('<').next().unwrap_or(raw).trim().to_string() };
-    let headshot = line.contains("(headshot)");
-    let weapon = canonical_weapon(weapon_raw).to_string();
+    let clean_name = |raw: &str| raw.split('<').next().unwrap_or(raw).trim().to_string();
+    Some(cs16_event(
+        clean_name(killer_raw),
+        clean_name(victim_raw),
+        weapon_raw,
+        line.contains("(headshot)"),
+        "CS 1.6 server log",
+    ))
+}
 
+/// Parses a death notice from the CS 1.6 client console (`qconsole.log`):
+/// `*** Nick killed Bot with a headshot from ak47 ***` or `Nick killed Bot with ak47`.
+/// Only kills made by `nick` are returned.
+pub fn parse_cs16_console_line(line: &str, nick: &str) -> Option<KillEvent> {
+    let nick = nick.trim().to_lowercase();
+    // Chat lines look like "Name :  text" and must never count as kills.
+    if nick.is_empty() || line.contains(" :  ") {
+        return None;
+    }
+    let mut s = line.trim();
+    s = s.strip_prefix("*** ").or_else(|| s.strip_prefix("* ")).unwrap_or(s);
+    s = s.strip_suffix(" ***").unwrap_or(s);
+    let (head, weapon, headshot) = match s.rsplit_once(" with a headshot from ") {
+        Some((head, weapon)) => (head, weapon, true),
+        None => {
+            let (head, weapon) = s.rsplit_once(" with ")?;
+            (head, weapon, false)
+        }
+    };
+    let (killer, victim) = head.split_once(" killed ")?;
+    let weapon = weapon.trim();
+    if killer.trim().to_lowercase() != nick || victim == "self" || weapon.contains(' ') {
+        return None;
+    }
+    Some(cs16_event(
+        killer.trim().to_string(),
+        victim.trim().to_string(),
+        weapon,
+        headshot,
+        "CS 1.6 console",
+    ))
+}
+
+fn cs16_event(
+    killer: String,
+    victim: String,
+    weapon_raw: &str,
+    headshot: bool,
+    source: &str,
+) -> KillEvent {
+    let weapon = canonical_weapon(weapon_raw).to_string();
     let mut flags: HashSet<String> = HashSet::new();
     flags.insert("any_kill".to_string());
     if headshot {
         flags.insert("headshot".to_string());
     }
-    match weapon.as_str() {
-        "knife" => {
-            flags.insert("knife".to_string());
-        }
-        "taser" => {
-            flags.insert("zeus".to_string());
-        }
-        "awp" | "ssg08" | "scout" => {
-            flags.insert("sniper_kill".to_string());
-        }
-        "hegrenade" | "molotov" | "flashbang" | "smokegrenade" => {
-            flags.insert("grenade_kill".to_string());
-        }
-        _ => {}
-    }
-
-    Some(KillEvent {
+    add_weapon_flag(&mut flags, &weapon);
+    KillEvent {
         flags,
         weapon: Some(weapon),
-        killer: Some(clean_name(killer_raw)),
-        victim: Some(clean_name(victim_raw)),
+        killer: Some(killer),
+        victim: Some(victim),
         headshot,
-        source: "CS 1.6 log".to_string(),
-    })
+        source: source.to_string(),
+    }
+}
+
+fn add_weapon_flag(flags: &mut HashSet<String>, weapon: &str) {
+    let flag = match weapon {
+        "knife" => "knife",
+        "taser" => "zeus",
+        "awp" | "ssg08" | "scout" | "g3sg1" | "sg550" | "scar20" => "sniper_kill",
+        "hegrenade" | "molotov" | "flashbang" | "smokegrenade" => "grenade_kill",
+        "ak47" | "m4a4" | "m4a1" | "galil" | "galilar" | "famas" | "sg552" | "sg556" | "aug" => {
+            "rifle_kill"
+        }
+        "mac10" | "tmp" | "mp9" | "mp7" | "mp5navy" | "mp5sd" | "ump45" | "p90" | "bizon" => {
+            "smg_kill"
+        }
+        "m3" | "nova" | "xm1014" | "mag7" | "sawedoff" => "shotgun_kill",
+        "m249" | "negev" => "lmg_kill",
+        _ => return,
+    };
+    flags.insert(flag.to_string());
 }
 
 /// Tracks Game State Integration payloads for CS:GO and CS2 and turns changes
@@ -79,6 +129,16 @@ impl GsiTracker {
         if let Some(map) = payload.pointer("/map/name").and_then(|v| v.as_str()) {
             if !map.is_empty() {
                 self.map = Some(map.to_string());
+            }
+        }
+        // After death the game reports the spectated player: ignore their kills.
+        let me = payload
+            .pointer("/provider/steamid")
+            .and_then(|v| v.as_str());
+        let observed = payload.pointer("/player/steamid").and_then(|v| v.as_str());
+        if let (Some(me), Some(observed)) = (me, observed) {
+            if me != observed {
+                return None;
             }
         }
         if let Some(player) = payload.pointer("/player/name").and_then(|v| v.as_str()) {
@@ -114,10 +174,10 @@ impl GsiTracker {
         if hs_delta > 0 {
             flags.insert("headshot".to_string());
         }
-        if new_kills >= 2 {
+        if kills >= 2 {
             flags.insert("multi_kill".to_string());
         }
-        if new_kills >= 5 {
+        if kills >= 5 && pk < 5 {
             flags.insert("ace".to_string());
         }
         if state.get("flashed").and_then(|v| v.as_f64()).unwrap_or(0.0) > 0.0 {
@@ -129,33 +189,7 @@ impl GsiTracker {
 
         let weapon = active_weapon(payload).map(|w| canonical_weapon(&w).to_string());
         if let Some(w) = &weapon {
-            match w.as_str() {
-                "knife" => {
-                    flags.insert("knife".to_string());
-                }
-                "taser" => {
-                    flags.insert("zeus".to_string());
-                }
-                "awp" | "ssg08" | "scout" => {
-                    flags.insert("sniper_kill".to_string());
-                }
-                "hegrenade" | "molotov" | "incgrenade" | "flashbang" | "smokegrenade" => {
-                    flags.insert("grenade_kill".to_string());
-                }
-                "ak47" | "m4a4" | "m4a1" | "galilar" | "famas" | "sg556" | "aug" => {
-                    flags.insert("rifle_kill".to_string());
-                }
-                "mac10" | "mp9" | "mp7" | "mp5sd" | "ump45" | "p90" | "bizon" => {
-                    flags.insert("smg_kill".to_string());
-                }
-                "nova" | "xm1014" | "mag7" | "sawedoff" => {
-                    flags.insert("shotgun_kill".to_string());
-                }
-                "m249" | "negev" => {
-                    flags.insert("lmg_kill".to_string());
-                }
-                _ => {}
-            }
+            add_weapon_flag(&mut flags, w);
         }
 
         Some(KillEvent {
@@ -354,5 +388,28 @@ mod tests {
         assert!(ev.flags.contains("flashed"));
         assert!(ev.flags.contains("rifle_kill"));
         assert_eq!(tracker.map.as_deref(), Some("de_mirage"));
+    }
+
+    #[test]
+    fn console_line_counts_only_own_kills() {
+        let line = "*** Nick killed Bot with a headshot from ak47 ***";
+        let ev = parse_cs16_console_line(line, "nick").expect("kill");
+        assert!(ev.headshot);
+        assert_eq!(ev.weapon.as_deref(), Some("ak47"));
+        assert!(parse_cs16_console_line(line, "Bot").is_none());
+        assert!(parse_cs16_console_line(line, "").is_none());
+        assert!(parse_cs16_console_line("Nick :  Nick killed Bot with ak47", "Nick").is_none());
+    }
+
+    #[test]
+    fn gsi_ignores_spectated_player() {
+        let mut tracker = GsiTracker::new();
+        for kills in 0..3 {
+            let payload = serde_json::json!({
+                "provider": {"steamid": "1"},
+                "player": {"steamid": "2", "state": {"round_kills": kills}}
+            });
+            assert!(tracker.handle(&payload).is_none());
+        }
     }
 }

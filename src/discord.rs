@@ -94,7 +94,7 @@ pub fn send_screenshot(
                 "Content-Type",
                 &format!("multipart/form-data; boundary={boundary}"),
             )
-            .set("User-Agent", "GoldSrcLauncher/0.1")
+            .set("User-Agent", "GoldSrcLauncher/0.2")
             .send_bytes(&body);
         match resp {
             Ok(r) if (200..300).contains(&r.status()) => return Ok(()),
@@ -126,7 +126,7 @@ pub fn send_test(webhooks: &[String]) -> Result<(), String> {
     for url in webhooks {
         match agent
             .post(url)
-            .set("User-Agent", "GoldSrcLauncher/0.1")
+            .set("User-Agent", "GoldSrcLauncher/0.2")
             .send_json(payload.clone())
         {
             Ok(r) if (200..300).contains(&r.status()) => return Ok(()),

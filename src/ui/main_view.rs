@@ -102,19 +102,19 @@ fn draw_hero(ui: &mut Ui, data: &MainView, hero: Rect, actions: &mut Vec<Action>
         cp.circle_filled(
             egui::pos2(hero.right() - 40.0, hero.top() + 10.0),
             150.0,
-            Color32::from_rgba_unmultiplied(123, 41, 72, 60),
+            Color32::from_rgba_unmultiplied(92, 62, 20, 60),
         );
         cp.circle_filled(
             egui::pos2(hero.right() - 130.0, hero.bottom() + 20.0),
             110.0,
-            Color32::from_rgba_unmultiplied(232, 192, 122, 18),
+            Color32::from_rgba_unmultiplied(110, 190, 255, 18),
         );
         cp.text(
             egui::pos2(hero.right() - 30.0, hero.bottom() - 8.0),
             Align2::RIGHT_BOTTOM,
             "GS",
             FontId::proportional(96.0),
-            Color32::from_rgba_unmultiplied(255, 179, 193, 24),
+            Color32::from_rgba_unmultiplied(255, 180, 84, 24),
         );
         let pill = Rect::from_min_size(
             egui::pos2(hero.left() + 26.0, hero.top() + 22.0),
@@ -144,7 +144,7 @@ fn draw_hero(ui: &mut Ui, data: &MainView, hero: Rect, actions: &mut Vec<Action>
         ui.set_max_width(sub_rect.width());
         ui.label(
             egui::RichText::new(
-                "Лаунчер и скринфид для Counter-Strike 1.6, CS:GO и CS2: следит за киллфидом, сохраняет моменты убийств и при желании отправляет их в Discord.",
+                "Лаунчер и скринфид для Counter-Strike 1.6, CS:GO и CS2: делает скриншот ваших убийств и при желании отправляет их в Discord.",
             )
             .size(13.5)
             .color(MUTED),
@@ -192,7 +192,7 @@ fn draw_status(ui: &mut Ui, data: &MainView, rect: Rect, time: f32) {
     p.text(
         egui::pos2(rect.left() + 26.0, rect.top() + 24.0),
         Align2::LEFT_CENTER,
-        "СОСТОЯНИЕ",
+        "Состояние",
         FontId::proportional(10.5),
         MUTED_2,
     );
@@ -258,9 +258,9 @@ fn draw_status(ui: &mut Ui, data: &MainView, rect: Rect, time: f32) {
     }
     let meta = if meta_parts.is_empty() {
         if data.cfg.game == GameKind::Cs16 {
-            "Детект: лог CS 1.6 + экранный анализ киллфида".to_string()
+            "Киллы берутся из консоли CS 1.6".to_string()
         } else {
-            "Детект: GSI + экранный анализ киллфида".to_string()
+            "Киллы берутся из Game State Integration".to_string()
         }
     } else {
         meta_parts.join(" · ")
@@ -318,7 +318,7 @@ fn draw_stats(ui: &mut Ui, data: &MainView, rect: Rect) {
         },
         data.webhooks_count.to_string(),
     ];
-    let labels = ["СКРИНШОТОВ", "DISCORD SEND", "ВЕБХУКОВ"];
+    let labels = ["Скриншотов", "Discord Send", "Вебхуков"];
     let colors = [
         TEXT,
         if data.cfg.filters.discord_send {
@@ -562,7 +562,7 @@ fn draw_loading_dock(ui: &mut Ui, full: Rect, status_text: &str, time: f32) {
     p.rect_filled(
         dock.expand(5.0),
         Rounding::same(34.0),
-        Color32::from_rgba_unmultiplied(255, 179, 193, 16),
+        Color32::from_rgba_unmultiplied(255, 180, 84, 16),
     );
     p.rect_filled(dock, Rounding::same(29.0), SURFACE_2);
     p.rect_stroke(

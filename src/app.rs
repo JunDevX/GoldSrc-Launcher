@@ -280,12 +280,12 @@ impl eframe::App for LauncherApp {
                     p.circle_filled(
                         egui::pos2(full.right() - 80.0, full.top() + 20.0),
                         300.0,
-                        egui::Color32::from_rgba_unmultiplied(123, 41, 72, 14),
+                        egui::Color32::from_rgba_unmultiplied(92, 62, 20, 14),
                     );
                     p.circle_filled(
                         egui::pos2(full.left() + 30.0, full.bottom() + 10.0),
                         220.0,
-                        egui::Color32::from_rgba_unmultiplied(232, 192, 122, 5),
+                        egui::Color32::from_rgba_unmultiplied(110, 190, 255, 5),
                     );
                 }
                 shell::draw_topbar(ui, ctx, self.view == View::Settings, &mut actions);

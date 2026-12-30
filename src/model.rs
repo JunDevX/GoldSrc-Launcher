@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub const APP_NAME: &str = "GoldSrc Launcher";
-pub const APP_VERSION: &str = "0.1";
+pub const APP_VERSION: &str = "0.2";
 pub const WEBHOOK_PREFIX: &str = "https://discord.com/api/webhooks/";
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
@@ -134,6 +134,10 @@ pub struct Filters {
 
     #[serde(default)]
     pub discord_send: bool,
+
+    /// Experimental brightness-based killfeed detector. Off by default.
+    #[serde(default)]
+    pub screen_detect: bool,
 }
 
 fn default_cooldown() -> u32 {
@@ -195,6 +199,7 @@ impl Default for Filters {
             region_w: default_region_w(),
             region_h: default_region_h(),
             discord_send: false,
+            screen_detect: false,
         }
     }
 }
@@ -309,6 +314,16 @@ pub const KILL_FLAGS: &[(&str, &str)] = &[
     ("revenge", "Месть (revenge)"),
 ];
 
+/// Conditions the game data can really report; others are hidden in settings.
+pub fn is_flag_supported(game: GameKind, key: &str) -> bool {
+    match key {
+        "any_kill" | "headshot" | "knife" | "sniper_kill" | "smg_kill" | "rifle_kill"
+        | "shotgun_kill" | "lmg_kill" | "grenade_kill" => true,
+        "zeus" | "multi_kill" | "ace" | "through_smoke" | "flashed" => game != GameKind::Cs16,
+        _ => false,
+    }
+}
+
 /// Weapons available as additional trigger conditions.
 pub const WEAPONS: &[(&str, &str)] = &[
     ("ak47", "AK-47"),
@@ -346,6 +361,9 @@ pub fn canonical_weapon(raw: &str) -> &str {
         "usp_silencer" | "usp" => "usp",
         "knife_default_ct" | "knife_default_t" | "knife_t" | "knife_ct" => "knife",
         "incgrenade" => "molotov",
+        "glock18" => "glock",
+        "scout" => "ssg08",
+        "grenade" => "hegrenade",
         "" => "unknown",
         other => other,
     }
@@ -494,6 +512,7 @@ impl PartialEq for Filters {
             && (self.region_w - other.region_w).abs() < f32::EPSILON
             && (self.region_h - other.region_h).abs() < f32::EPSILON
             && self.discord_send == other.discord_send
+            && self.screen_detect == other.screen_detect
     }
 }
 

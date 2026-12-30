@@ -19,14 +19,14 @@ pub fn draw_topbar(ui: &mut Ui, ctx: &Context, settings_open: bool, actions: &mu
         p.rect_filled(
             Rect::from_min_size(full.left_top(), egui::vec2(full.width(), bar_h)),
             Rounding::ZERO,
-            Color32::from_rgb(15, 7, 11),
+            Color32::from_rgb(11, 14, 18),
         );
         p.line_segment(
             [
                 egui::pos2(full.left(), bar_h),
                 egui::pos2(full.right(), bar_h),
             ],
-            Stroke::new(1.0, Color32::from_rgb(45, 22, 30)),
+            Stroke::new(1.0, Color32::from_rgb(41, 50, 62)),
         );
         let logo =
             Rect::from_min_size(egui::pos2(full.left() + 28.0, 16.0), egui::vec2(40.0, 40.0));
@@ -141,7 +141,7 @@ pub fn draw_toasts(ui: &mut Ui, toasts: &mut Vec<Toast>, ctx: &Context) {
         p.rect_filled(
             rect,
             Rounding::same(20.0),
-            Color32::from_rgba_unmultiplied(47, 25, 35, (245.0 * alpha_f) as u8),
+            Color32::from_rgba_unmultiplied(31, 38, 48, (245.0 * alpha_f) as u8),
         );
         p.rect_stroke(
             rect,
@@ -202,21 +202,21 @@ pub fn draw_beta_modal(ctx: &Context, actions: &mut Vec<Action>) {
                 p.rect_filled(
                     card.expand(26.0),
                     Rounding::same(46.0),
-                    Color32::from_rgba_unmultiplied(255, 179, 193, 14),
+                    Color32::from_rgba_unmultiplied(255, 180, 84, 14),
                 );
-                p.rect_filled(card.expand(10.0), Rounding::same(36.0), Color32::from_rgba_unmultiplied(123, 41, 72, 26));
+                p.rect_filled(card.expand(10.0), Rounding::same(36.0), Color32::from_rgba_unmultiplied(92, 62, 20, 26));
                 p.rect_filled(card, Rounding::same(30.0), SURFACE);
                 p.rect_stroke(card, Rounding::same(30.0), Stroke::new(1.0, PRIMARY_CONTAINER));
                 let cp = p.with_clip_rect(card);
                 cp.circle_filled(
                     egui::pos2(card.right() - 30.0, card.top() + 20.0),
                     150.0,
-                    Color32::from_rgba_unmultiplied(123, 41, 72, 80),
+                    Color32::from_rgba_unmultiplied(92, 62, 20, 80),
                 );
                 cp.circle_filled(
                     egui::pos2(card.left() + 30.0, card.bottom() - 10.0),
                     110.0,
-                    Color32::from_rgba_unmultiplied(232, 192, 122, 18),
+                    Color32::from_rgba_unmultiplied(110, 190, 255, 18),
                 );
                 let badge = Rect::from_min_size(
                     egui::pos2(card.left() + 34.0, card.top() + 34.0),

@@ -1,6 +1,8 @@
 use crate::capture::{self, WindowInfo};
 use crate::config::{self, AppPaths};
-use crate::detector::{parse_cs16_kill_line, GsiTracker, ScreenWatcher};
+use crate::detector::{
+    parse_cs16_console_line, parse_cs16_kill_line, GsiTracker, ScreenWatcher,
+};
 use crate::discord;
 use crate::model::{
     describe_event, slug_for_event, Config, Filters, GameKind, KillEvent, ScreenshotInfo, Thumb,
@@ -99,6 +101,29 @@ fn run_session(
     status(&tx, &ctx, "Подготовка к запуску…", Some(true));
 
     let mut win = capture::find_game_window(game);
+    if game == GameKind::Cs16 && cfg0.player_nickname.trim().is_empty() {
+        toast(
+            &tx,
+            &ctx,
+            "Впишите свой ник в настройках, иначе киллы CS 1.6 не определить",
+            ToastKind::Error,
+        );
+    }
+    if cfg0.game_path.trim().is_empty() {
+        toast(
+            &tx,
+            &ctx,
+            "Укажите путь к игре в настройках: без него киллы не определяются",
+            ToastKind::Error,
+        );
+    } else if win.is_some() && game == GameKind::Cs16 {
+        toast(
+            &tx,
+            &ctx,
+            "Игра уже открыта: убедитесь, что в параметрах запуска есть -condebug",
+            ToastKind::Info,
+        );
+    }
     if win.is_none() {
         let raw_path = cfg0.game_path.trim().to_string();
         let path = PathBuf::from(&raw_path);
@@ -138,7 +163,15 @@ fn run_session(
         if game == GameKind::Cs16 {
             // Enable the GoldSrc server log so headshot/weapon details can be
             // read from cstrike/logs when playing a local/listen server.
-            cmd.args(["+log", "on", "+mp_logfile", "1"]);
+            // -condebug writes the client console (with death notices) to qconsole.log.
+            let is_hl = path
+                .file_name()
+                .map(|n| n.eq_ignore_ascii_case("hl.exe"))
+                .unwrap_or(false);
+            if is_hl {
+                cmd.args(["-game", "cstrike"]);
+            }
+            cmd.args(["-condebug", "+log", "on", "+mp_logfile", "1"]);
         }
         if let Err(e) = cmd.spawn() {
             toast(
@@ -204,10 +237,16 @@ fn run_session(
         );
     }
     let mut log_tailer: Option<LogTailer> = if game == GameKind::Cs16 && cfg0.log_watch_enabled {
-        Some(LogTailer::new())
+        Some(LogTailer::new(false))
     } else {
         None
     };
+    let mut console_tailer: Option<LogTailer> =
+        if game == GameKind::Cs16 && cfg0.log_watch_enabled {
+            Some(LogTailer::new(true))
+        } else {
+            None
+        };
 
     let mut screen = ScreenWatcher::new();
     let mut last_event_at: Option<Instant> = None;
@@ -287,7 +326,10 @@ fn run_session(
             }
         }
 
-        if let Some(tailer) = log_tailer.as_mut() {
+        for tailer in [console_tailer.as_mut(), log_tailer.as_mut()]
+            .into_iter()
+            .flatten()
+        {
             let events = tailer.poll(&cfg);
             for ev in events {
                 last_event_at = Some(now);
@@ -309,7 +351,7 @@ fn run_session(
         let screen_ready = last_event_at
             .map(|t| now.duration_since(t) > Duration::from_millis(900))
             .unwrap_or(true);
-        if screen_ready {
+        if screen_ready && cfg.filters.screen_detect {
             if let Some((rx, ry, rw, rh)) = killfeed_roi(&win, &cfg.filters) {
                 if let Some(img) = capture::capture_rect(rx, ry, rw, rh) {
                     if screen.observe(&img, &cfg.filters, now) {
@@ -337,9 +379,9 @@ fn run_session(
         }
 
         let desired = if cfg.game == GameKind::Cs16 {
-            "CS 1.6 · лог + анализ киллфида".to_string()
+            "CS 1.6 · слежу за вашими киллами".to_string()
         } else {
-            format!("{} · GSI + анализ киллфида", cfg.game.label())
+            format!("{} · слежу за вашими киллами", cfg.game.label())
         };
         if last_status != desired {
             last_status = desired.clone();
@@ -555,6 +597,7 @@ fn install_gsi_config(game: GameKind, game_path: &str) -> Result<PathBuf, String
 }
 
 struct LogTailer {
+    console: bool,
     current: Option<PathBuf>,
     pos: u64,
     carry: String,
@@ -562,8 +605,9 @@ struct LogTailer {
 }
 
 impl LogTailer {
-    fn new() -> Self {
+    fn new(console: bool) -> Self {
         Self {
+            console,
             current: None,
             pos: 0,
             carry: String::new(),
@@ -580,7 +624,11 @@ impl LogTailer {
             .unwrap_or(true);
         if scan_due {
             self.last_scan = Some(now);
-            let newest = newest_cs16_log(cfg);
+            let newest = if self.console {
+                find_console_log(cfg)
+            } else {
+                newest_cs16_log(cfg)
+            };
             match &newest {
                 Some(p) if self.current.as_ref() != Some(p) => {
                     self.current = Some(p.clone());
@@ -636,11 +684,12 @@ impl LogTailer {
             self.carry.clear();
         }
         for line in complete {
-            if let Some(ev) = parse_cs16_kill_line(&line) {
-                if check_nickname(&ev, cfg) {
-                    events.push(ev);
-                }
-            }
+            let found = if self.console {
+                parse_cs16_console_line(&line, &cfg.player_nickname)
+            } else {
+                parse_cs16_kill_line(&line).filter(|ev| check_nickname(ev, cfg))
+            };
+            events.extend(found);
         }
         events
     }
@@ -649,12 +698,34 @@ impl LogTailer {
 fn check_nickname(ev: &KillEvent, cfg: &Config) -> bool {
     let nick = cfg.player_nickname.trim().to_lowercase();
     if nick.is_empty() {
-        return true;
+        return false;
     }
     ev.killer
         .as_deref()
-        .map(|k| k.to_lowercase().contains(&nick))
+        .map(|k| k.to_lowercase() == nick)
         .unwrap_or(false)
+}
+
+fn find_console_log(cfg: &Config) -> Option<PathBuf> {
+    let raw = cfg.game_path.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    Path::new(raw)
+        .ancestors()
+        .skip(1)
+        .take(3)
+        .flat_map(|dir| {
+            ["", "cstrike", "cstrike_russian"]
+                .iter()
+                .map(move |sub| dir.join(sub).join("qconsole.log"))
+        })
+        .filter_map(|p| {
+            let modified = fs::metadata(&p).and_then(|m| m.modified()).ok()?;
+            Some((modified, p))
+        })
+        .max_by_key(|(modified, _)| *modified)
+        .map(|(_, p)| p)
 }
 
 fn newest_cs16_log(cfg: &Config) -> Option<PathBuf> {

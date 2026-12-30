@@ -1,19 +1,19 @@
 use crate::model::{GameKind, Thumb, APP_VERSION};
 use egui::{Color32, Context, FontId, Rounding, Stroke, TextureHandle};
 
-pub const BG: Color32 = Color32::from_rgb(18, 8, 12);
-pub const SURFACE: Color32 = Color32::from_rgb(33, 17, 24);
-pub const SURFACE_2: Color32 = Color32::from_rgb(47, 25, 35);
-pub const SURFACE_3: Color32 = Color32::from_rgb(64, 34, 46);
-pub const PRIMARY: Color32 = Color32::from_rgb(255, 179, 193);
-pub const ON_PRIMARY: Color32 = Color32::from_rgb(94, 17, 48);
-pub const PRIMARY_CONTAINER: Color32 = Color32::from_rgb(123, 41, 72);
-pub const ON_PRIMARY_CONTAINER: Color32 = Color32::from_rgb(255, 218, 224);
-pub const ACCENT: Color32 = Color32::from_rgb(232, 192, 122);
-pub const TEXT: Color32 = Color32::from_rgb(247, 232, 235);
-pub const MUTED: Color32 = Color32::from_rgb(190, 156, 165);
-pub const MUTED_2: Color32 = Color32::from_rgb(140, 105, 115);
-pub const BORDER: Color32 = Color32::from_rgb(58, 31, 42);
+pub const BG: Color32 = Color32::from_rgb(14, 17, 22);
+pub const SURFACE: Color32 = Color32::from_rgb(22, 27, 34);
+pub const SURFACE_2: Color32 = Color32::from_rgb(31, 38, 48);
+pub const SURFACE_3: Color32 = Color32::from_rgb(43, 52, 65);
+pub const PRIMARY: Color32 = Color32::from_rgb(255, 180, 84);
+pub const ON_PRIMARY: Color32 = Color32::from_rgb(54, 32, 0);
+pub const PRIMARY_CONTAINER: Color32 = Color32::from_rgb(92, 62, 20);
+pub const ON_PRIMARY_CONTAINER: Color32 = Color32::from_rgb(255, 224, 176);
+pub const ACCENT: Color32 = Color32::from_rgb(110, 190, 255);
+pub const TEXT: Color32 = Color32::from_rgb(236, 240, 245);
+pub const MUTED: Color32 = Color32::from_rgb(161, 173, 188);
+pub const MUTED_2: Color32 = Color32::from_rgb(112, 125, 142);
+pub const BORDER: Color32 = Color32::from_rgb(41, 50, 62);
 pub const SUCCESS: Color32 = Color32::from_rgb(126, 217, 166);
 pub const ERROR: Color32 = Color32::from_rgb(255, 138, 138);
 
@@ -113,5 +113,5 @@ pub fn font(size: f32) -> FontId {
 }
 
 pub fn version_pill_text() -> String {
-    format!("v{} · BETA", APP_VERSION)
+    format!("v{} beta", APP_VERSION)
 }
