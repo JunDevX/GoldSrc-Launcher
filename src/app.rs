@@ -162,7 +162,14 @@ impl LauncherApp {
 
     fn handle_action(&mut self, action: Action, ctx: &Context) {
         match action {
-            Action::StartSession => self.start_session(ctx),
+            Action::StartSession => {
+                self.start_session(ctx);
+                if self.cfg.minimize_on_start {
+                    // Otherwise the launcher can cover the killfeed and get
+                    // captured into the game screenshots.
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                }
+            }
             Action::StopSession => self.stop_session(),
             Action::ToggleSettings => {
                 self.view = if self.view == View::Settings {
@@ -189,7 +196,10 @@ impl LauncherApp {
             Action::ReloadWebhooks => {
                 self.webhooks = config::load_webhooks(&self.cfg);
                 if self.webhooks.is_empty() {
-                    self.push_toast("webhook.txt не найден или пуст", ToastKind::Error);
+                    self.push_toast(
+                        "Вебхуки не найдены: вставьте URL в настройках или положите webhook.txt",
+                        ToastKind::Error,
+                    );
                 } else {
                     self.push_toast(
                         format!("Загружено вебхуков: {}", self.webhooks.len()),
@@ -318,8 +328,13 @@ impl eframe::App for LauncherApp {
         }
         if let Some(cfg) = pending_cfg {
             if cfg != self.cfg {
+                let webhooks_changed = cfg.webhooks_text != self.cfg.webhooks_text
+                    || cfg.webhooks_file != self.cfg.webhooks_file;
                 self.cfg = cfg;
                 self.persist();
+                if webhooks_changed {
+                    self.webhooks = config::load_webhooks(&self.cfg);
+                }
             }
         }
         for action in actions {

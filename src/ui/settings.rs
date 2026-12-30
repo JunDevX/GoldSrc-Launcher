@@ -96,8 +96,27 @@ fn input_box(ui: &mut Ui, rect: Rect, hint: &str, value: &mut String) {
     });
 }
 
+fn input_box_multiline(ui: &mut Ui, rect: Rect, hint: &str, value: &mut String) {
+    {
+        let p = ui.painter();
+        p.rect_filled(rect, Rounding::same(14.0), SURFACE_2);
+        p.rect_stroke(rect, Rounding::same(14.0), Stroke::new(1.0, BORDER));
+    }
+    ui.allocate_ui_at_rect(rect.shrink2(egui::vec2(12.0, 8.0)), |ui| {
+        ui.add(
+            egui::TextEdit::multiline(value)
+                .frame(false)
+                .hint_text(hint)
+                .font(FontId::proportional(12.0))
+                .text_color(TEXT)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        );
+    });
+}
+
 fn draw_inject_card(ui: &mut Ui, cfg: &mut Config, actions: &mut Vec<Action>) {
-    card(ui, 376.0, |ui, rect| {
+    card(ui, 428.0, |ui, rect| {
         header(
             ui,
             rect,
@@ -207,14 +226,26 @@ fn draw_inject_card(ui: &mut Ui, cfg: &mut Config, actions: &mut Vec<Action>) {
             &mut cfg.log_watch_enabled,
         );
 
+        let minimize_rect = Rect::from_min_size(
+            egui::pos2(inner_x, rect.top() + 336.0),
+            egui::vec2(inner_w, 40.0),
+        );
+        option_row(
+            ui,
+            minimize_rect,
+            "minimize_on_start",
+            "Сворачивать лаунчер при запуске (не перекрывает киллфид)",
+            &mut cfg.minimize_on_start,
+        );
+
         {
             let p = ui.painter();
             let clip = Rect::from_min_max(
-                egui::pos2(inner_x, rect.top() + 334.0),
+                egui::pos2(inner_x, rect.top() + 384.0),
                 egui::pos2(rect.right() - 24.0, rect.bottom() - 8.0),
             );
             p.with_clip_rect(clip).text(
-                egui::pos2(clip.left(), rect.top() + 347.0),
+                egui::pos2(clip.left(), rect.top() + 397.0),
                 Align2::LEFT_CENTER,
                 "GSI ставит конфиг в папку cfg игры; лог CS 1.6 читается из cstrike/logs.",
                 FontId::proportional(11.0),
@@ -428,7 +459,7 @@ fn draw_privacy_card(
     webhook_file: &str,
     actions: &mut Vec<Action>,
 ) {
-    card(ui, 252.0, |ui, rect| {
+    card(ui, 372.0, |ui, rect| {
         header(
             ui,
             rect,
@@ -457,7 +488,7 @@ fn draw_privacy_card(
             ui.set_max_width(desc_rect.width());
             ui.label(
                 egui::RichText::new(
-                    "При включении каждый скриншот отправляется в Discord через вебхук из webhook.txt в Embed-блоке с изображением. Файл webhook.txt не попадает в git и в сборку.",
+                    "При включении каждый скриншот отправляется в Discord через вебхук в Embed-блоке с изображением. Вебхуки берутся из встроенных, поля ниже или webhook.txt; в git они не попадают.",
                 )
                 .size(12.0)
                 .color(MUTED),
@@ -466,18 +497,36 @@ fn draw_privacy_card(
 
         {
             let p = ui.painter();
+            p.text(
+                egui::pos2(inner_x, rect.top() + 174.0),
+                Align2::LEFT_CENTER,
+                "ВЕБХУКИ DISCORD (ПО ОДНОМУ URL НА СТРОКУ, ХРАНЯТСЯ ЛОКАЛЬНО)",
+                FontId::proportional(10.5),
+                MUTED_2,
+            );
+        }
+        let wh_rect = Rect::from_min_size(
+            egui::pos2(inner_x, rect.top() + 190.0),
+            egui::vec2(inner_w, 74.0),
+        );
+        input_box_multiline(
+            ui,
+            wh_rect,
+            "https://discord.com/api/webhooks/...",
+            &mut cfg.webhooks_text,
+        );
+
+        {
+            let p = ui.painter();
             let clip = Rect::from_min_max(
-                egui::pos2(inner_x, rect.top() + 166.0),
-                egui::pos2(rect.right() - 24.0, rect.top() + 190.0),
+                egui::pos2(inner_x, rect.top() + 272.0),
+                egui::pos2(rect.right() - 24.0, rect.top() + 294.0),
             );
             let (text, color) = if webhooks.is_empty() {
-                (
-                    format!("webhook.txt не найден или пуст · {}", webhook_file),
-                    ERROR,
-                )
+                (format!("Вебхуки не найдены · {}", webhook_file), ERROR)
             } else {
                 (
-                    format!("Найдено вебхуков: {} · {}", webhooks.len(), webhook_file),
+                    format!("Активно вебхуков: {} · {}", webhooks.len(), webhook_file),
                     MUTED,
                 )
             };
@@ -491,14 +540,14 @@ fn draw_privacy_card(
         }
 
         let reload_rect = Rect::from_min_size(
-            egui::pos2(inner_x, rect.top() + 196.0),
-            egui::vec2(186.0, 36.0),
+            egui::pos2(inner_x, rect.top() + 302.0),
+            egui::vec2(172.0, 36.0),
         );
         if draw_button(
             ui,
             reload_rect,
             "reload_webhooks",
-            "Обновить webhook.txt",
+            "Обновить вебхуки",
             BtnKind::SmallSecondary,
             true,
             Some(Icon::Refresh),
@@ -506,7 +555,7 @@ fn draw_privacy_card(
             actions.push(Action::ReloadWebhooks);
         }
         let test_rect = Rect::from_min_size(
-            egui::pos2(inner_x + 196.0, rect.top() + 196.0),
+            egui::pos2(inner_x + 182.0, rect.top() + 302.0),
             egui::vec2(156.0, 36.0),
         );
         let can_test = !webhooks.is_empty() && cfg.filters.discord_send;
